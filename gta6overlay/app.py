@@ -72,7 +72,6 @@ class Controller(QtCore.QObject):
         self.engine = None
         self.overlay = None
         self.pending = None
-        self._tray_notified = False
         self.hooks = InputHooks()
         self.bridge = Bridge()
         self.window = MainWindow(self)
@@ -148,16 +147,8 @@ class Controller(QtCore.QObject):
             self.show_window()
 
     def window_closing(self, event):
-        if self.tray is not None and self.tray.isVisible():
-            event.ignore()
-            self.window.hide()
-            if not self._tray_notified:
-                self._tray_notified = True
-                self.tray.showMessage(C.APP_NAME, "Still running in the tray. Right-click the icon to quit.",
-                                      QtWidgets.QSystemTrayIcon.Information, 4000)
-        else:
-            event.accept()
-            self.quit()
+        event.accept()
+        self.quit()
 
     def settings_changed(self):
         self.save_timer.start()
