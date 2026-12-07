@@ -12,6 +12,7 @@ from PyQt5 import QtCore, QtWidgets
 from . import config as C
 from . import paths, updater
 from .catalog import load_catalog
+from .icons import IconBook
 from .engine import Engine, scan_cameras
 from .errors import DataError, UpdateError
 from .icon import app_icon
@@ -227,6 +228,7 @@ class Controller(QtCore.QObject):
         if self.engine is not None:
             self.engine.stop()
         self.engine = engine
+        engine.icons = IconBook(paths.DATA_DIR, engine.catalog, engine.set_colors)
         if self.overlay is None:
             self.overlay = Overlay(engine, self.cfg, paths.MEDIA_DIR, self.hooks, ignore=[self.window])
         else:

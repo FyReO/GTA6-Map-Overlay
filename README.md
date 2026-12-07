@@ -1,13 +1,13 @@
 # GTA 6 Map Overlay
 
-Draws every collectible from MapGenie (cards, Waink locations, exploration, activities, stunts) on top of your in-game map. It reads your game's picture from a video device (a capture card such as an Elgato, or the OBS Virtual Camera), works out where the map is, and places the markers. It does not read your screen, and OBS is not required. Click a marker for its description and screenshots, right-click to mark it found.
+Draws the MapGenie markers (collectible cards, Waink locations, exploration, Kenton's treasures, street art, stunts, activities and more) with their game icons on top of your in-game map. It reads your game's picture from a video device (a capture card such as an Elgato, or the OBS Virtual Camera), works out where the map is, and places the markers. It does not read your screen, and OBS is not required. Click a marker for its description and screenshots, right-click to mark it found.
 
 ## For players
 
 1. Download `GTA6MapOverlay.exe` from the [Releases](../../releases) page and run it.
    Windows SmartScreen may warn about an unknown publisher the first time: choose **More info > Run anyway**.
 2. On first launch it downloads the map data once (reference maps, locations, screenshots). Updates after that are automatic.
-3. Open the in-game map and keep it on screen.
+3. Open the in-game map and keep it on screen. In the **Overlay** tab, click a marker type to show or hide it, or use the search bar (for example "noflush") to find one quickly. Right-click a type for "Show only this".
 4. Open the **Settings** tab and pick your video device under **Video source** (press **Scan** if it isn't listed). This is the device that carries your game's picture, for example your Elgato capture card. When the map is found, the status at the top turns green.
 
 | Hotkey | Action |
@@ -18,7 +18,7 @@ Draws every collectible from MapGenie (cards, Waink locations, exploration, acti
 | Ctrl+Alt+F | Show / hide collected markers |
 | Ctrl+Alt+Z | Undo the last marked item |
 
-Closing the window keeps the overlay running in the system tray. Right-click the tray icon to quit.
+Closing the window quits the app. Ctrl+Alt+S hides the window while the overlay keeps running, and the tray icon (right-click > Quit) also exits.
 
 Everything the app saves lives in `%APPDATA%\GTA6MapOverlay` (settings, your progress in `found.json`, the log, and the downloaded `data` folder). **Settings > Open data folder** jumps there. Progress from the older script (`found_cards.json`) can be loaded with **Import progress**.
 
@@ -45,8 +45,8 @@ GitHub Actions builds `GTA6MapOverlay.exe` on Windows, runs a smoke test, writes
 
 Data updates are separate from app updates, so changing locations or screenshots never needs a new exe.
 
-1. In the browser console on the MapGenie map page, run `tools/capture_refs.js` (reference map images), `tools/export_info.js` (descriptions) and `tools/export_extras.js` (extra marker types). Collect the downloads in one folder.
-2. In that folder run `python <repo>/tools/download_media.py` to fetch the screenshots into `card_media/`.
+1. In the browser console on the MapGenie map page, run `tools/capture_refs.js` (reference map images, only needed if the map itself changed) and `tools/export_all.js` (every marker type, descriptions and the icons; expand all sidebar sections first). Heatmaps are skipped. Collect the downloads in one folder.
+2. In that folder run `python <repo>/tools/download_media.py` to fetch the screenshots (and any icons the browser could not capture) into `card_media/`.
 3. Build the pack (this extracts the tracking features once so players never have to):
 
    ```

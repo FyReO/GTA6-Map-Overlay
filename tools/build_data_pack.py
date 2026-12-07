@@ -1,4 +1,5 @@
 import argparse
+import base64
 import hashlib
 import json
 import shutil
@@ -57,8 +58,37 @@ def build_features(source, stage, levels):
     return out
 
 
+def build_icons(source, stage):
+    categories = load_json(source / "categories.json")
+    if not categories:
+        return 0
+    (stage / "icons").mkdir(parents=True, exist_ok=True)
+    saved = 0
+    for cat in categories:
+        data, name = cat.pop("icon_data", None), cat.pop("icon_file", None)
+        cat.pop("icon_url", None)
+        target = stage / "icons" / f"{cat['id']}.png"
+        try:
+            if data and data.startswith("data:image"):
+                target.write_bytes(base64.b64decode(data.split(",", 1)[1]))
+            elif name and (source / "card_media" / name).is_file():
+                shutil.copy2(source / "card_media" / name, target)
+            else:
+                continue
+        except (ValueError, OSError):
+            continue
+        cat["icon"] = f"icons/{cat['id']}.png"
+        saved += 1
+    (stage / "categories.json").write_text(json.dumps(categories), encoding="utf-8")
+    missing = [c["title"] for c in categories if "icon" not in c]
+    print(f"{saved} category icons packed" + (f" ({len(missing)} without an icon, they use coloured shapes)" if missing else ""))
+    return saved
+
+
 def copy_content(source, stage):
-    cards = load_json(source / "cards_latlng.json", required=True)
+    cards = load_json(source / "cards_latlng.json") or []
+    if not cards and not load_json(source / "extras.json"):
+        raise SystemExit(f"missing or unreadable: {source / 'cards_latlng.json'} (and no extras.json)")
     info = load_json(source / "cards_info.json") or {}
     extras = load_json(source / "extras.json") or []
     media = source / "card_media"
@@ -116,10 +146,11 @@ def main():
     meta["levels"] = levels
     (stage / "ref_meta.json").write_text(json.dumps(meta), encoding="utf-8")
     cards, extras, images = copy_content(args.source, stage)
+    icons = build_icons(args.source, stage)
     (stage / "manifest.json").write_text(json.dumps({
         "data_version": args.version,
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "levels": [l["zoom"] for l in levels], "cards": cards, "extras": extras, "images": images,
+        "levels": [l["zoom"] for l in levels], "cards": cards, "extras": extras, "images": images, "icons": icons,
     }, indent=1), encoding="utf-8")
 
     target = args.out / C.DATA_ASSET

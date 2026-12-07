@@ -25,6 +25,13 @@ QPushButton#donate { background: #f2b544; border-color: #f2b544; color: #20190a;
 QPushButton#donate:hover { background: #f7c565; border-color: #f7c565; }
 QPushButton#danger { color: #ff8b8b; }
 QPushButton#danger:hover { background: #2e1d22; border-color: #5a2b33; }
+QPushButton#mini { padding: 2px 9px; border-radius: 6px; font-size: 8pt; }
+QFrame#chip { background: #1b1e25; border: 1px solid #272b35; border-radius: 8px; }
+QFrame#chip:hover { background: #222633; border-color: #3a4052; }
+QFrame#chip[on="true"] { background: #232948; border: 1px solid #6d7cff; }
+QFrame#chip[on="true"]:hover { background: #2a3158; }
+QLineEdit#search { background: #1b1e25; border: 1px solid #2c303b; border-radius: 9px; padding: 8px 12px; }
+QLineEdit#search:focus { border-color: #6d7cff; }
 QPushButton#gbtn { text-align: left; border: none; background: transparent; font-weight: 600; padding: 2px 0; }
 QPushButton#gbtn:hover { background: transparent; }
 QComboBox { background: #14161b; border: 1px solid #2c303b; border-radius: 7px; padding: 5px 10px; min-height: 18px; }
@@ -164,6 +171,29 @@ class ToggleRow(QtWidgets.QWidget):
             self.subtitle.setText(text)
 
 
+class MiniToggle(QtWidgets.QWidget):
+    clicked = QtCore.pyqtSignal(bool)
+
+    def __init__(self, title, tip="", checked=False):
+        super().__init__()
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(7)
+        self.title = QtWidgets.QLabel(title)
+        self.switch = Switch(checked)
+        self.switch.clicked.connect(self.clicked)
+        lay.addWidget(self.title)
+        lay.addWidget(self.switch)
+        self.setToolTip(tip)
+
+    def set_checked(self, value):
+        if self.switch.isChecked() != value:
+            self.switch.setChecked(value)
+
+    def set_subtitle(self, text):
+        self.setToolTip(text)
+
+
 class SliderRow(QtWidgets.QWidget):
     changed = QtCore.pyqtSignal(int)
 
@@ -242,11 +272,72 @@ class ComboRow(QtWidgets.QWidget):
             self.combo.setCurrentIndex(i)
 
 
+class SetChip(QtWidgets.QFrame):
+    toggled = QtCore.pyqtSignal(bool)
+    colour_requested = QtCore.pyqtSignal()
+    only_requested = QtCore.pyqtSignal()
+
+    def __init__(self, name):
+        super().__init__()
+        self.setObjectName("chip")
+        self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setFixedHeight(38)
+        self.name = name
+        self.on = None
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(7, 0, 9, 0)
+        lay.setSpacing(8)
+        self.icon = QtWidgets.QLabel()
+        self.icon.setFixedSize(26, 26)
+        self.icon.setAlignment(QtCore.Qt.AlignCenter)
+        self.label = QtWidgets.QLabel()
+        self.label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+        self.count = QtWidgets.QLabel("")
+        self.count.setObjectName("muted")
+        lay.addWidget(self.icon)
+        lay.addWidget(self.label, 1)
+        lay.addWidget(self.count)
+        self.setToolTip(f"{name}\nClick to show or hide. Right-click for more.")
+        self._elide()
+
+    def _elide(self):
+        metrics = self.label.fontMetrics()
+        width = max(20, self.label.width())
+        self.label.setText(metrics.elidedText(self.name, QtCore.Qt.ElideRight, width))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def set_on(self, on):
+        if on != self.on:
+            self.on = on
+            self.setProperty("on", on)
+            self.style().unpolish(self)
+            self.style().polish(self)
+            self.label.setStyleSheet("" if on else "color: #7d8596;")
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.LeftButton:
+            self.toggled.emit(not self.on)
+
+    def contextMenuEvent(self, event):
+        menu = QtWidgets.QMenu(self)
+        menu.addAction("Show only this", self.only_requested.emit)
+        menu.addAction("Change colour...", self.colour_requested.emit)
+        menu.exec_(event.globalPos())
+
+
 class GroupSection(QtWidgets.QFrame):
+    COLUMNS = 2
+
     def __init__(self, engine, group, ids, collapsed, on_change, on_pick):
         super().__init__()
         self.engine, self.group, self.ids = engine, group, ids
         self.collapsed, self.on_change, self.on_pick = collapsed, on_change, on_pick
+        self.filtering = False
+        self.visible_ids = list(ids)
         self.setObjectName("group")
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
         lay = QtWidgets.QVBoxLayout(self)
@@ -255,57 +346,72 @@ class GroupSection(QtWidgets.QFrame):
 
         head = QtWidgets.QWidget()
         hl = QtWidgets.QHBoxLayout(head)
-        hl.setContentsMargins(12, 8, 12, 8)
-        hl.setSpacing(8)
+        hl.setContentsMargins(12, 8, 10, 8)
+        hl.setSpacing(6)
         self.btn = QtWidgets.QPushButton()
         self.btn.setObjectName("gbtn")
         self.btn.setCursor(QtCore.Qt.PointingHandCursor)
         self.btn.clicked.connect(self.toggle_open)
         self.count = QtWidgets.QLabel("")
         self.count.setObjectName("muted")
-        self.master = Switch()
-        self.master.setToolTip("Show or hide this whole group")
-        self.master.clicked.connect(self._master_clicked)
+        self.all_btn = QtWidgets.QPushButton("All")
+        self.none_btn = QtWidgets.QPushButton("None")
+        for b, on in ((self.all_btn, True), (self.none_btn, False)):
+            b.setObjectName("mini")
+            b.setCursor(QtCore.Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, on=on: self._bulk(on))
         hl.addWidget(self.btn, 1)
         hl.addWidget(self.count)
-        hl.addWidget(self.master)
+        hl.addWidget(self.all_btn)
+        hl.addWidget(self.none_btn)
         lay.addWidget(head)
 
         self.body = QtWidgets.QWidget()
-        bl = QtWidgets.QVBoxLayout(self.body)
-        bl.setContentsMargins(12, 0, 12, 8)
-        bl.setSpacing(0)
-        self.dots, self.switches, self.counts = {}, {}, {}
+        self.grid = QtWidgets.QGridLayout(self.body)
+        self.grid.setContentsMargins(10, 0, 10, 10)
+        self.grid.setSpacing(6)
+        for c in range(self.COLUMNS):
+            self.grid.setColumnStretch(c, 1)
+        self.chips = {}
         for i in ids:
-            row = QtWidgets.QWidget()
-            rl = QtWidgets.QHBoxLayout(row)
-            rl.setContentsMargins(0, 3, 0, 3)
-            rl.setSpacing(9)
-            dot = QtWidgets.QPushButton()
-            dot.setFixedSize(14, 14)
-            dot.setCursor(QtCore.Qt.PointingHandCursor)
-            dot.setToolTip("Change colour")
-            dot.clicked.connect(lambda _=False, i=i: self.on_pick(i))
-            cnt = QtWidgets.QLabel("")
-            cnt.setObjectName("muted")
-            sw = Switch(bool(engine.set_on[i]))
-            sw.clicked.connect(lambda on, i=i: self._row_clicked(i, on))
-            rl.addWidget(dot)
-            rl.addWidget(QtWidgets.QLabel(engine.catalog.set_names[i]), 1)
-            rl.addWidget(cnt)
-            rl.addWidget(sw)
-            bl.addWidget(row)
-            self.dots[i], self.switches[i], self.counts[i] = dot, sw, cnt
+            chip = SetChip(engine.catalog.set_names[i])
+            chip.toggled.connect(lambda on, i=i: self._chip_toggled(i, on))
+            chip.colour_requested.connect(lambda i=i: self.on_pick(i))
+            chip.only_requested.connect(lambda i=i: self._only(i))
+            self.chips[i] = chip
             self.restyle(i)
+        self._layout_chips()
         lay.addWidget(self.body)
         self._apply_open()
 
+    def _layout_chips(self):
+        for chip in self.chips.values():
+            self.grid.removeWidget(chip)
+            chip.setVisible(False)
+        for n, i in enumerate(self.visible_ids):
+            self.grid.addWidget(self.chips[i], n // self.COLUMNS, n % self.COLUMNS)
+            self.chips[i].setVisible(True)
+
+    def apply_filter(self, matching):
+        if matching is None:
+            self.filtering = False
+            self.visible_ids = list(self.ids)
+            self.setVisible(True)
+        else:
+            self.filtering = True
+            self.visible_ids = [i for i in self.ids if i in matching]
+            self.setVisible(bool(self.visible_ids))
+        self._layout_chips()
+        self._apply_open()
+
     def _apply_open(self):
-        opened = self.group not in self.collapsed
+        opened = self.filtering or self.group not in self.collapsed
         self.body.setVisible(opened)
-        self.btn.setText(("▾  " if opened else "▸  ") + self.group)
+        self.btn.setText(("v  " if opened else ">  ") + self.group)
 
     def toggle_open(self):
+        if self.filtering:
+            return
         if self.group in self.collapsed:
             self.collapsed.remove(self.group)
         else:
@@ -313,31 +419,41 @@ class GroupSection(QtWidgets.QFrame):
         self._apply_open()
         self.on_change()
 
-    def _row_clicked(self, i, on):
+    def _chip_toggled(self, i, on):
         self.engine.set_enabled(i, on)
         self.on_change()
         self.refresh(None)
 
-    def _master_clicked(self, on):
-        self.engine.set_many_enabled(self.ids, on)
+    def _bulk(self, on):
+        self.engine.set_many_enabled(self.visible_ids, on)
+        self.on_change()
+        self.refresh(None)
+
+    def _only(self, i):
+        eng = self.engine
+        eng.set_many_enabled(range(len(eng.catalog.set_names)), False)
+        eng.set_enabled(i, True)
         self.on_change()
         self.refresh(None)
 
     def restyle(self, i):
-        self.dots[i].setStyleSheet(
-            f"QPushButton {{ background: {self.engine.set_colors[i]}; padding: 0;"
-            f" border: 1px solid rgba(255,255,255,70); border-radius: 7px; }}"
-            f"QPushButton:hover {{ border: 1px solid #ffffff; }}")
+        icons = self.engine.icons
+        if icons is not None:
+            icons.invalidate(i)
+            self.chips[i].icon.setPixmap(icons.pixmap(i, 24, "on" if self.engine.set_on[i] else "off"))
 
     def refresh(self, got):
-        on = [bool(self.engine.set_on[i]) for i in self.ids]
-        for i, state in zip(self.ids, on):
-            if self.switches[i].isChecked() != state:
-                self.switches[i].setChecked(state)
-        self.master.setChecked(all(on))
-        self.master.setPartial(any(on) and not all(on))
+        eng = self.engine
+        for i in self.ids:
+            chip, state = self.chips[i], bool(eng.set_on[i])
+            if chip.on != state or not chip.icon.pixmap():
+                chip.set_on(state)
+                if eng.icons is not None:
+                    chip.icon.setPixmap(eng.icons.pixmap(i, 24, "on" if state else "off"))
         if got is not None:
-            total = self.engine.catalog.set_totals()
+            total = eng.catalog.set_totals()
             for i in self.ids:
-                self.counts[i].setText(f"{got[i]}/{total[i]}")
+                text = f"{got[i]}/{total[i]}"
+                if self.chips[i].count.text() != text:
+                    self.chips[i].count.setText(text)
             self.count.setText(f"{sum(got[i] for i in self.ids)}/{sum(total[i] for i in self.ids)}")

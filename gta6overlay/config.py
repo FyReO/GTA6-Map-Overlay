@@ -4,11 +4,11 @@ APP_NAME = "GTA 6 Map Overlay"
 APP_DIR_NAME = "GTA6MapOverlay"
 EXE_NAME = "GTA6MapOverlay.exe"
 DATA_ASSET = "data-pack.zip"
-GITHUB_REPO = "FyReO/GTA6-Map-Overlay"
+GITHUB_REPO = "FyReO/GTA6-Map-Overlay"   # your "owner/repo" on GitHub; updates are read from its releases
 YOUTUBE_URL = "https://www.youtube.com/@fyreo"
-DONATE_URL = "https://www.paypal.com/paypalme/fyreoyt"
+DONATE_URL = "https://www.paypal.com/paypalme/fyreoyt"          # your donate page; the Donate button stays hidden while this is empty
 API_BASE = "https://api.github.com"
-ALLOWED_HOSTS = ("github.com", "githubusercontent.com")
+ALLOWED_HOSTS = ("github.com", "githubusercontent.com")   # downloads are only accepted from these hosts
 
 PROC_WIDTH = 1280        # width used by the slow background matcher
 REF_TILE = 2400          # reference images are scanned at FULL resolution in tiles this big
@@ -29,8 +29,11 @@ MEMORY_KEYFRAMES = 4     # remembered map views; reopening the map near one of t
 RECOVER_INLIERS = 25     # matches needed to re-lock onto a remembered view
 NO_SIGNAL_SECONDS = 2.0  # the camera counts as disconnected after this long without a frame
 
+ICON_SCALE = 2.4         # icon size = marker size x this
 HIT_RADIUS = 18          # how close (screen px) a click must be to a marker
 POPUP_WIDTH = 380        # width of the info popup (px)
+# Groups switched on the first time a set is seen; everything else starts off.
+DEFAULT_ON_GROUPS = ("Collectible Cards",)
 DEFAULT_GROUP = "Collectible Cards"
 GROUP_SHAPES = {"Collectible Cards": "circle", "Waink Locations": "diamond", "Exploration": "square",
                 "Activities": "triangle", "Stunts": "hexagon"}      # marker shape per group

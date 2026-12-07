@@ -10,6 +10,7 @@ import numpy as np
 INFO_JSON = "cards_info.json"
 CARDS_JSON = "cards_latlng.json"
 EXTRAS_JSON = "extras.json"
+CATEGORIES_JSON = "categories.json"
 MEDIA_DIR = "card_media"
 MAX_SIDE = 640   # images are shrunk to this (they're shown small in the overlay)
 HEADERS = {
@@ -51,6 +52,30 @@ def fetch(url):
         return url, None
 
 
+def fetch_icon(cat):
+    url = cat.get("icon_url")
+    if cat.get("icon_data") or not url:
+        return
+    name = f"icon_{cat['id']}.png"
+    path = os.path.join(MEDIA_DIR, name)
+    if os.path.exists(path):
+        cat["icon_file"] = name
+        return
+    try:
+        req = urllib.request.Request(url, headers=HEADERS)
+        data = urllib.request.urlopen(req, timeout=30).read()
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+        if img is None:
+            raise ValueError("not a PNG/JPG/WebP image (SVG icons cannot be converted here)")
+        f = 64 / max(img.shape[:2])
+        img = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+        cv2.imwrite(path, img)
+        cat["icon_file"] = name
+    except Exception as e:
+        FAILS.append((url, e))
+        print("icon failed:", cat.get("title"), e)
+
+
 def save(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f)
@@ -85,6 +110,11 @@ def main():
         save(INFO_JSON, info)
     if extras:
         save(EXTRAS_JSON, extras)
+    categories = load(CATEGORIES_JSON)
+    if categories:
+        for cat in categories:
+            fetch_icon(cat)
+        save(CATEGORIES_JSON, categories)
     ok = sum(1 for v in done.values() if v)
     print(f"done: {ok}/{len(urls)} images saved to {MEDIA_DIR}/")
     if FAILS:

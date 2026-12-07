@@ -88,6 +88,36 @@ class Overlay(QtWidgets.QWidget):
         else:
             p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x + ux * r, y + uy * r) for ux, uy in pts]))
 
+    def _paint_icons(self, p, sidx):
+        size = int(self.cfg.marker_size * C.ICON_SCALE)
+        half = size / 2
+        p.setOpacity(self.cfg.marker_opacity / 100.0)
+        for (x, y), found, ci, si in zip(self.px, self.found, self.idx, sidx):
+            pm = self.engine.icons.pixmap(int(si), size, "found" if found else "on")
+            p.drawPixmap(int(x - half), int(y - half), pm)
+            if ci == self.popup:
+                p.setOpacity(1.0)
+                p.setBrush(QtCore.Qt.NoBrush)
+                p.setPen(QtGui.QPen(QtCore.Qt.white, 3))
+                p.drawEllipse(QtCore.QPointF(x, y), half + 2, half + 2)
+                p.setOpacity(self.cfg.marker_opacity / 100.0)
+        p.setOpacity(1.0)
+
+    def _paint_shapes(self, p, sidx, gidx):
+        engine = self.engine
+        grey = QtGui.QColor(150, 150, 150, int(130 * self.cfg.marker_opacity / 92))
+        for (x, y), found, ci, si, gi in zip(self.px, self.found, self.idx, sidx, gidx):
+            if found:
+                p.setBrush(grey)
+                pen = QtGui.QPen(QtGui.QColor(0, 0, 0, 100), 1)
+            else:
+                p.setBrush(self._color(engine.set_colors[si]))
+                pen = QtGui.QPen(QtCore.Qt.black, 2)
+            if ci == self.popup:
+                pen = QtGui.QPen(QtCore.Qt.white, 3)
+            p.setPen(pen)
+            self._marker(p, self.engine.catalog.group_shapes[gi], x, y)
+
     def paintEvent(self, _):
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
@@ -95,18 +125,10 @@ class Overlay(QtWidgets.QWidget):
         if self.px is not None:
             sidx = cat.set_idx[self.idx]
             gidx = cat.set_gidx[sidx]
-            grey = QtGui.QColor(150, 150, 150, int(130 * self.cfg.marker_opacity / 92))
-            for (x, y), found, ci, si, gi in zip(self.px, self.found, self.idx, sidx, gidx):
-                if found:
-                    p.setBrush(grey)
-                    pen = QtGui.QPen(QtGui.QColor(0, 0, 0, 100), 1)
-                else:
-                    p.setBrush(self._color(engine.set_colors[si]))
-                    pen = QtGui.QPen(QtCore.Qt.black, 2)
-                if ci == self.popup:
-                    pen = QtGui.QPen(QtCore.Qt.white, 3)
-                p.setPen(pen)
-                self._marker(p, cat.group_shapes[gi], x, y)
+            if self.cfg.marker_style == "icons" and self.engine.icons is not None:
+                self._paint_icons(p, sidx)
+            else:
+                self._paint_shapes(p, sidx, gidx)
         if self.cfg.show_status:
             p.setPen(QtGui.QColor(255, 255, 255))
             p.drawText(12, 20, f"found {engine.store.count()}/{len(engine.store.ids)}   "

@@ -50,8 +50,11 @@ class Engine:
         self.store = store
         self.tracker = Tracker(cfg, levels)
         self.fast = FastLayer()
-        self.set_on = np.array([bool(cfg.enabled.get(n, True)) for n in catalog.set_names])
-        self.set_colors = [cfg.colors.get(n, default_color(i)) for i, n in enumerate(catalog.set_names)]
+        self.set_on = np.array([bool(cfg.enabled.get(k, g in C.DEFAULT_ON_GROUPS))
+                                for k, g in zip(catalog.set_keys, catalog.set_group)])
+        self.set_colors = [cfg.colors.get(k, catalog.set_colors[i] or default_color(i))
+                           for i, k in enumerate(catalog.set_keys)]
+        self.icons = None
         self.latest = None
         self.latest_id = 0
         self.done_id = 0
@@ -101,7 +104,7 @@ class Engine:
 
     def set_enabled(self, i, on):
         self.set_on[i] = on
-        self.cfg.enabled[self.catalog.set_names[i]] = bool(on)
+        self.cfg.enabled[self.catalog.set_keys[i]] = bool(on)
 
     def set_many_enabled(self, ids, on):
         for i in ids:
@@ -109,7 +112,7 @@ class Engine:
 
     def set_color(self, i, color):
         self.set_colors[i] = color
-        self.cfg.colors[self.catalog.set_names[i]] = color
+        self.cfg.colors[self.catalog.set_keys[i]] = color
 
     def _capture(self):
         while not self._stop.is_set():

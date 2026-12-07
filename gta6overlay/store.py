@@ -24,6 +24,7 @@ class Settings:
     show_status: bool = False
     info_button: str = "left"
     mark_button: str = "right"
+    marker_style: str = "icons"
     click_enabled: bool = True
     overlay_visible: bool = True
     show_found: bool = False
@@ -37,6 +38,7 @@ class Settings:
     LIMITS = {"camera": (0, 15), "monitor": (0, 15), "marker_size": (5, 16), "marker_opacity": (30, 100),
               "radius": (10, 100), "smoothing": (0, 100), "sensitivity": (0, 100)}
     BUTTONS = ("left", "right", "middle")
+    STYLES = ("icons", "shapes")
 
     @property
     def fix_blend(self):
@@ -75,7 +77,7 @@ class Settings:
                     lo, hi = cls.LIMITS.get(fld.name, (value, value))
                     setattr(cfg, fld.name, min(max(value, lo), hi))
             elif isinstance(default, str):
-                if value in cls.BUTTONS:
+                if value in (cls.STYLES if fld.name == "marker_style" else cls.BUTTONS):
                     setattr(cfg, fld.name, value)
             elif isinstance(default, dict):
                 if isinstance(value, dict):

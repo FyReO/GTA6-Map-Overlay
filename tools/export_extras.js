@@ -1,6 +1,6 @@
 (() => {
   const WANT = [   // category groups and titles to export; edit to add or remove marker types
-    { group: "Waink Locations", groupRe: /waink/i,   cats: [/landmark/i, /sculpture/i, /curio/i] },
+    { group: "Waink Locations", groupRe: /waink/i,   cats: [/landmark/i, /sculpture/i, /curio/i, /pee\s*-?\s*wee/i, /no\s*-?\s*flush/i] },
     { group: "Exploration",     groupRe: /explor/i,  cats: [/book\s*swap/i, /magazine/i, /1010/i] },
     { group: "Activities",      groupRe: /activit/i, cats: [/fishing/i] },
     { group: "Stunts",          groupRe: /stunt/i,   cats: [/stunt\s*jump/i, /knife/i, /base\s*jump/i, /bridge/i] },

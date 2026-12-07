@@ -8,7 +8,7 @@ from . import paths
 from .icon import render_icon
 from .input import HOTKEYS, hotkey_label
 from .version import __version__
-from .widgets import (Card, ComboRow, GroupSection, SliderRow, ToggleRow, QSS, muted, separator)
+from .widgets import (Card, ComboRow, GroupSection, MiniToggle, SliderRow, ToggleRow, QSS, muted, separator)
 
 STATES = {
     "ok": ("Tracking", "#3ddc97"),
@@ -71,8 +71,8 @@ class MainWindow(QtWidgets.QWidget):
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
         self.setWindowTitle(C.APP_NAME)
         self.setStyleSheet(QSS)
-        self.resize(440, 720)
-        self.setMinimumSize(390, 540)
+        self.resize(500, 780)
+        self.setMinimumSize(430, 560)
 
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 12)
@@ -291,31 +291,48 @@ class MainWindow(QtWidgets.QWidget):
         col.addWidget(summary)
 
         toggles = Card()
-        self.t_overlay = ToggleRow("Show overlay", "Hides every marker while off", cfg.overlay_visible)
+        trow = QtWidgets.QHBoxLayout()
+        trow.setSpacing(14)
+        self.t_overlay = MiniToggle("Overlay", "Hides every marker while off", cfg.overlay_visible)
         self.t_overlay.clicked.connect(lambda on: self._set("overlay_visible", on))
-        self.t_found = ToggleRow("Show collected", "Collected markers stay on the map, greyed out", cfg.show_found)
+        self.t_found = MiniToggle("Show collected", "Collected markers stay on the map, greyed out", cfg.show_found)
         self.t_found.clicked.connect(lambda on: self._set("show_found", on))
-        self.t_click = ToggleRow("Clickable markers", "", cfg.click_enabled)
+        self.t_click = MiniToggle("Clickable", "", cfg.click_enabled)
         self.t_click.clicked.connect(lambda on: self._set("click_enabled", on))
-        toggles.add(self.t_overlay)
-        toggles.add(separator())
-        toggles.add(self.t_found)
-        toggles.add(separator())
-        toggles.add(self.t_click)
+        for t in (self.t_overlay, self.t_found, self.t_click):
+            trow.addWidget(t)
+        trow.addStretch(1)
+        toggles.add_layout(trow)
         col.addWidget(toggles)
         self._update_click_hint()
 
+        self.search = QtWidgets.QLineEdit()
+        self.search.setObjectName("search")
+        self.search.setPlaceholderText("Search markers, e.g. noflush, meteorite, stunt")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._search_changed)
+        col.addWidget(self.search)
+
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(6)
-        row.addWidget(button("Show all", None, lambda: self._all(True)))
-        row.addWidget(button("Hide all", None, lambda: self._all(False)))
+        self.bulk_show = button("Show all", None, lambda: self._bulk(True))
+        self.bulk_hide = button("Hide all", None, lambda: self._bulk(False))
+        self.bulk_only = button("Only these", None, self._only_matching)
+        self.bulk_only.hide()
+        row.addWidget(self.bulk_show)
+        row.addWidget(self.bulk_hide)
+        row.addWidget(self.bulk_only)
         row.addStretch(1)
         col.addLayout(row)
+        self.search_note = muted("")
+        self.search_note.hide()
+        col.addWidget(self.search_note)
+        self._matching = None
 
         host2, col2 = column(spacing=8)
         for g in eng.catalog.groups:
             ids = [i for i, gg in enumerate(eng.catalog.set_group) if gg == g]
-            sec = GroupSection(eng, g, ids, cfg.collapsed, self.ctl.settings_changed, self._pick_color)
+            sec = GroupSection(eng, g, ids, cfg.collapsed, self._sets_changed, self._pick_color)
             self.sections.append(sec)
             col2.addWidget(sec)
         col2.addStretch(1)
@@ -325,11 +342,41 @@ class MainWindow(QtWidgets.QWidget):
         setattr(self.cfg, name, value)
         self.ctl.settings_changed()
 
-    def _all(self, on):
-        eng = self.engine
-        eng.set_many_enabled(range(len(eng.catalog.set_names)), on)
+    def _sets_changed(self):
         self.ctl.settings_changed()
-        self.refresh()
+        QtCore.QTimer.singleShot(0, self.refresh)
+
+    def _targets(self):
+        eng = self.engine
+        return sorted(self._matching) if self._matching is not None else range(len(eng.catalog.set_names))
+
+    def _bulk(self, on):
+        self.engine.set_many_enabled(self._targets(), on)
+        self._sets_changed()
+
+    def _only_matching(self):
+        eng = self.engine
+        eng.set_many_enabled(range(len(eng.catalog.set_names)), False)
+        eng.set_many_enabled(self._targets(), True)
+        self._sets_changed()
+
+    def _search_changed(self, text):
+        query = text.strip()
+        cat = self.engine.catalog
+        if query:
+            self._matching = set(cat.matching_sets(query))
+            n = len(self._matching)
+            self.search_note.setText(f"{n} marker type{'s' if n != 1 else ''} match" if n
+                                     else "Nothing matches that search.")
+            self.search_note.show()
+        else:
+            self._matching = None
+            self.search_note.hide()
+        self.bulk_show.setText("Show these" if query else "Show all")
+        self.bulk_hide.setText("Hide these" if query else "Hide all")
+        self.bulk_only.setVisible(bool(query))
+        for sec in self.sections:
+            sec.apply_filter(self._matching)
 
     def _pick_color(self, i):
         eng = self.engine
@@ -337,8 +384,10 @@ class MainWindow(QtWidgets.QWidget):
             QtGui.QColor(eng.set_colors[i]), self, f"Colour for {eng.catalog.set_names[i]}")
         if c.isValid():
             eng.set_color(i, c.name())
+            if eng.icons is not None:
+                eng.icons.invalidate(i)
             for sec in self.sections:
-                if i in sec.dots:
+                if i in sec.chips:
                     sec.restyle(i)
             self.ctl.settings_changed()
 
@@ -373,6 +422,11 @@ class MainWindow(QtWidgets.QWidget):
         col.addWidget(capture)
 
         markers = Card("Markers")
+        style = ComboRow("Marker style", [("Game icons", "icons"), ("Coloured shapes", "shapes")],
+                         hint="Icons match the MapGenie map. Shapes use the colour you pick per marker type "
+                              "(right-click a marker type in the Overlay tab).")
+        style.set_current(cfg.marker_style)
+        style.picked.connect(lambda v: self._set("marker_style", v))
         size = SliderRow("Marker size", 5, 16, cfg.marker_size, "{} px")
         size.changed.connect(lambda v: self._set("marker_size", v))
         opacity = SliderRow("Marker opacity", 30, 100, cfg.marker_opacity, "{}%")
@@ -385,7 +439,7 @@ class MainWindow(QtWidgets.QWidget):
         self.radius_slider.changed.connect(lambda v: self._set("radius", v))
         status = ToggleRow("Show status text", "Debug line in the corner of the overlay", cfg.show_status)
         status.clicked.connect(lambda on: self._set("show_status", on))
-        for w in (size, opacity, separator(), self.radius_toggle, self.radius_slider, separator(), status):
+        for w in (style, separator(), size, opacity, separator(), self.radius_toggle, self.radius_slider, separator(), status):
             markers.add(w)
         col.addWidget(markers)
 
